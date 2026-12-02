@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Private Chat</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --panel: #ebe7de; --ink: #22201c; --muted: #77726a;
+    --line: #d9d3c7; --accent: #2f5d50; --accent-ink: #fff; --user: #e2ddd1; --code: #1f2421; --err: #a8322a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1a18; --panel: #242320; --ink: #ece8df; --muted: #9a958b;
+      --line: #36342f; --accent: #7fb5a3; --accent-ink: #10201b; --user: #2f2d29; --code: #111311; --err: #e2776e; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); display: flex; overflow: hidden; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); background: transparent; border-radius: 8px; padding: 6px 12px; }
+  button:hover { background: var(--line); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.primary:hover { filter: brightness(1.08); background: var(--accent); }
+
+  #side { width: 270px; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; flex-shrink: 0; }
+  #side header { padding: 14px; display: flex; gap: 8px; }
+  #side header button { flex: 1; }
+  #proj { padding: 0 14px 10px; display: flex; gap: 6px; }
+  #projSel { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  #crumb { font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 6px 10px; background: var(--panel); border-radius: 8px; margin-top: 6px; }
+  .file span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file small { color: var(--muted); }
+  .file button { border: 0; padding: 0 6px; color: var(--muted); }
+  #list { flex: 1; overflow-y: auto; padding: 0 8px; }
+  .conv { display: flex; align-items: center; border-radius: 8px; padding: 8px 10px; cursor: pointer; gap: 6px; }
+  .conv:hover, .conv.active { background: var(--line); }
+  .conv span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .conv button { border: 0; padding: 0 6px; color: var(--muted); visibility: hidden; }
+  .conv:hover button, .conv.active button { visibility: visible; }
+  #side footer { padding: 12px; border-top: 1px solid var(--line); }
+  #side footer button { width: 100%; }
+
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #top { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  #menu { display: none; }
+  #model { max-width: 60vw; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  #msgs { flex: 1; overflow-y: auto; padding: 20px 14px; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .msg { margin: 0 0 18px; overflow-wrap: anywhere; }
+  .msg.user { background: var(--user); border-radius: 14px; padding: 10px 14px; margin-left: auto; width: fit-content; max-width: 85%; white-space: pre-wrap; }
+  .msg.error { color: var(--err); border: 1px solid var(--err); border-radius: 10px; padding: 10px 14px; font-size: 14px; }
+  .msg p { margin: 0 0 10px; } .msg p:last-child { margin-bottom: 0; }
+  .msg h1, .msg h2, .msg h3 { margin: 16px 0 8px; line-height: 1.3; }
+  .msg h1 { font-size: 1.3em; } .msg h2 { font-size: 1.15em; } .msg h3 { font-size: 1.05em; }
+  .msg ul, .msg ol { margin: 0 0 10px; padding-left: 24px; }
+  .msg a { color: var(--accent); }
+  .msg code { font: 13.5px/1.5 ui-monospace, Menlo, Consolas, monospace; background: var(--line); padding: 1px 5px; border-radius: 4px; }
+  .msg pre { background: var(--code); color: #e6e6e0; border-radius: 10px; padding: 12px 14px; overflow-x: auto; margin: 0 0 10px; position: relative; }
+  .msg pre code { background: none; padding: 0; color: inherit; }
+  .copy { position: absolute; top: 6px; right: 6px; font-size: 12px; padding: 2px 8px; color: #bbb; border-color: #444; }
+  .empty { text-align: center; color: var(--muted); margin-top: 22vh; }
+  .empty h1 { font-weight: 500; color: var(--ink); margin-bottom: 6px; }
+
+  #composer { padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); }
+  #box { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 8px; }
+  #input { flex: 1; border: 0; outline: 0; background: transparent; resize: none; max-height: 40vh; padding: 6px 8px; }
+  #send { border-radius: 10px; min-width: 64px; }
+
+  .status { color: var(--muted); font-size: 14px; }
+  .attach, #chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .attach { margin-top: 8px; }
+  #chips { max-width: 760px; margin: 0 auto 6px; }
+  .chip { font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; white-space: normal; }
+  .chip button { border: 0; padding: 0 0 0 6px; color: var(--muted); }
+  .attach button { font-size: 14px; }
+  #docBtn { font-size: 13px; padding: 4px 8px; }
+  #docBtn.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .usage { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  #clip { border: 0; font-size: 20px; padding: 2px 8px; }
+  dialog input[type=checkbox] { width: auto; margin-right: 6px; }
+  dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--ink); width: min(520px, 92vw); padding: 20px; }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog h2 { margin: 0 0 12px; font-size: 1.15em; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  dialog input, dialog textarea, dialog select { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
+
+  @media (max-width: 760px) {
+    #side { position: fixed; inset: 0 auto 0 0; z-index: 5; transform: translateX(-100%); transition: transform .2s; }
+    body.open #side { transform: none; box-shadow: 0 0 0 100vw rgba(0,0,0,.4); }
+    #menu { display: block; }
+  }
+</style>
+</head>
+<body>
+<aside id="side">
+  <header><button class="primary" id="new">+ New chat</button></header>
+  <div id="proj">
+    <select id="projSel" aria-label="Project"></select>
+    <button id="projEdit" title="Edit project" aria-label="Edit project">✎</button>
+  </div>
+  <div id="list"></div>
+  <footer><button id="openSettings">Settings</button></footer>
+</aside>
+
+<main id="main">
+  <div id="top">
+    <button id="menu" aria-label="Conversations">☰</button>
+    <select id="model" aria-label="Model"></select>
+    <span id="crumb"></span>
+  </div>
+  <div id="msgs"><div class="wrap" id="thread"></div></div>
+  <div id="composer">
+    <div id="chips"></div>
+    <div id="box">
+      <button id="clip" title="Attach files" aria-label="Attach files">+</button>
+      <button id="docBtn" title="Office files mode: read and create Word, PowerPoint, Excel. Uses more tokens.">Docs</button>
+      <input id="attach" type="file" multiple hidden accept=".pdf,.docx,.pptx,.xlsx,.xls,.csv,.txt,.md,.json,.png,.jpg,.jpeg,.gif,.webp">
+      <textarea id="input" rows="1" placeholder="Write a message…"></textarea>
+      <button class="primary" id="send">Send</button>
+    </div>
+  </div>
+</main>
+
+<dialog id="settings">
+  <h2>Settings</h2>
+  <label for="sKey">API key (or proxy password)</label>
+  <input id="sKey" type="password" autocomplete="off" placeholder="sk-ant-…">
+  <div class="hint">Stored only in this browser's local storage.</div>
+  <label for="sBase">API base URL</label>
+  <input id="sBase" type="url" placeholder="https://api.anthropic.com">
+  <div class="hint">Keep the default unless you run your own proxy; then enter its address.</div>
+  <label for="sMax">Max output tokens</label>
+  <input id="sMax" type="number" min="256" step="256">
+  <label style="font-size:15px;color:var(--ink)"><input id="sConcise" type="checkbox">Concise replies</label>
+  <div class="hint">Asks for short answers. Output tokens cost the most.</div>
+  <label for="sKeep">History sent with each message</label>
+  <select id="sKeep">
+    <option value="0">Whole chat</option>
+    <option value="20">Last 10–20 messages</option>
+    <option value="10">Last 5–10 messages</option>
+    <option value="6">Last 3–6 messages</option>
+  </select>
+  <div class="hint">Shorter history costs less, but older messages are forgotten.</div>
+  <label for="sSys">System prompt (optional)</label>
+  <textarea id="sSys" rows="4"></textarea>
+  <div class="row">
+    <button id="exportBtn">Export chats</button>
+    <button id="wipeBtn">Delete all chats</button>
+    <button class="primary" id="saveBtn">Save</button>
+  </div>
+</dialog>
+
+<dialog id="project">
+  <h2 id="pTitle">Project</h2>
+  <label for="pName">Name</label>
+  <input id="pName" autocomplete="off">
+  <label for="pInst">Instructions</label>
+  <textarea id="pInst" rows="5" placeholder="How should the assistant behave in this project?"></textarea>
+  <label>Knowledge files</label>
+  <div id="pFiles"></div>
+  <input id="pUpload" type="file" multiple hidden>
+  <div class="row" style="justify-content:flex-start;margin-top:8px"><button id="pAdd">+ Add text files</button></div>
+  <div class="hint" id="pSize"></div>
+  <div class="row">
+    <button id="pDelete">Delete project</button>
+    <button id="pCancel">Cancel</button>
+    <button class="primary" id="pSave">Save</button>
+  </div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const FALLBACK_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'];
+const isFile = location.protocol === 'file:';
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
+};
+
+let settings = Object.assign(
+  { key: '', base: 'https://api.anthropic.com', model: FALLBACK_MODELS[0], maxTokens: 8192, system: '', concise: false, keep: 0 },
+  store.get('pc.settings', {})
+);
+let convs = store.get('pc.convs', []);
+let models = store.get('pc.models', FALLBACK_MODELS.map(id => ({ id, name: id })));
+let projects = store.get('pc.projects', []);
+let activeProject = store.get('pc.active', '');
+if (!projects.some(p => p.id === activeProject)) activeProject = '';
+let draft = null;
+let pending = [];
+let docMode = false;   // Office files mode for the open chat; off by default because the tool adds tokens to every message
+const renderDoc = () => { $('docBtn').className = docMode ? 'on' : ''; };
+let currentId = null;
+let controller = null;
+
+/* The project a chat belongs to; for a new chat, the project selected in the sidebar. */
+const projectFor = c => projects.find(p => p.id === (c ? c.projectId : activeProject));
+const tokens = p => Math.round((p.instructions.length + p.files.reduce((n, f) => n + f.text.length, 0)) / 4);
+
+function systemBlocks(c, useTools) {
+  const parts = [];
+  if (settings.concise) parts.push('Keep answers brief and to the point unless the user asks for detail.');
+  if (useTools) parts.push('When you create a file for the user, save it in $OUTPUT_DIR, end that command with ls "$OUTPUT_DIR", and tell the user the file name.');
+  if (settings.system.trim()) parts.push(settings.system.trim());
+  const p = projectFor(c);
+  if (p) {
+    if (p.instructions.trim()) parts.push('Project: ' + p.name + '\n\nProject instructions:\n' + p.instructions.trim());
+    if (p.files.length) parts.push('Project knowledge. Use these documents when they are relevant.\n\n' +
+      p.files.map(f => '<document name="' + f.name.replace(/"/g, "'") + '">\n' + f.text + '\n</document>').join('\n\n'));
+  }
+  if (!parts.length) return null;
+  const blocks = parts.map(text => ({ type: 'text', text }));
+  blocks[blocks.length - 1].cache_control = { type: 'ephemeral' };   // prompt caching: repeat turns re-read this cheaply
+  return blocks;
+}
+
+const base = () => (settings.base || location.origin).replace(/\/+$/, '');
+const headers = () => ({
+  'content-type': 'application/json',
+  'x-api-key': settings.key,
+  'anthropic-version': '2023-06-01',
+  'anthropic-dangerous-direct-browser-access': 'true'
+});
+const current = () => convs.find(c => c.id === currentId);
+const save = () => store.set('pc.convs', convs);
+
+/* ---------- markdown ---------- */
+const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function inline(s) {
+  const codes = [];
+  s = s.replace(/`([^`\n]+)`/g, (m, c) => { codes.push('<code>' + c + '</code>'); return '\u0001' + (codes.length - 1) + '\u0001'; });
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+       .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>')
+       .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  return s.replace(/\u0001(\d+)\u0001/g, (m, i) => codes[i]);
+}
+function md(src) {
+  const blocks = [];
+  src = src.replace(/```[^\n]*\n([\s\S]*?)(?:```|$)/g, (m, c) => {
+    blocks.push('<pre><button class="copy">Copy</button><code>' + esc(c.replace(/\n$/, '')) + '</code></pre>');
+    return '\n\u0000' + (blocks.length - 1) + '\u0000\n';
+  });
+  const out = []; let para = [], list = null;
+  const flushP = () => { if (para.length) { out.push('<p>' + para.join('<br>') + '</p>'); para = []; } };
+  const flushL = () => { if (list) { out.push('</' + list + '>'); list = null; } };
+  for (const raw of esc(src).split('\n')) {
+    const line = raw.trimEnd(); let m;
+    if ((m = line.match(/^\u0000(\d+)\u0000$/))) { flushP(); flushL(); out.push(blocks[m[1]]); }
+    else if ((m = line.match(/^(#{1,3})\s+(.*)$/))) { flushP(); flushL(); out.push('<h' + m[1].length + '>' + inline(m[2]) + '</h' + m[1].length + '>'); }
+    else if ((m = line.match(/^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/))) {
+      flushP(); const kind = m[1] ? 'ol' : 'ul';
+      if (list !== kind) { flushL(); out.push('<' + kind + '>'); list = kind; }
+      out.push('<li>' + inline(m[2]) + '</li>');
+    }
+    else if (!line.trim()) { flushP(); flushL(); }
+    else { flushL(); para.push(inline(line)); }
+  }
+  flushP(); flushL();
+  return out.join('');
+}
+
+/* ---------- rendering ---------- */
+function renderList() {
+  const el = $('list'); el.textContent = '';
+  const shown = activeProject ? convs.filter(c => c.projectId === activeProject) : convs;
+  for (const c of [...shown].sort((a, b) => b.updated - a.updated)) {
+    const row = document.createElement('div');
+    row.className = 'conv' + (c.id === currentId ? ' active' : '');
+    const t = document.createElement('span'); t.textContent = c.title || 'New chat';
+    const del = document.createElement('button'); del.textContent = '×'; del.title = 'Delete';
+    del.onclick = e => { e.stopPropagation(); convs = convs.filter(x => x.id !== c.id); if (currentId === c.id) currentId = null; save(); renderAll(); };
+    row.onclick = () => { currentId = c.id; docMode = !!c.docs; document.body.classList.remove('open'); renderAll(); };
+    if (!activeProject && c.projectId) { const p = projectFor(c); if (p) t.textContent = p.name + ' · ' + t.textContent; }
+    row.append(t, del); el.append(row);
+  }
+}
+function bubble(m) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + m.role;
+  if (m.role === 'assistant') d.innerHTML = md(m.content); else d.textContent = m.content;
+  if (m.files && m.files.length) {
+    const row = document.createElement('div'); row.className = 'attach';
+    for (const f of m.files) {
+      if (m.role === 'assistant') { const b = document.createElement('button'); b.textContent = '⬇ ' + f.name; b.onclick = () => download(f, b); row.append(b); }
+      else { const s = document.createElement('span'); s.className = 'chip'; s.textContent = '📎 ' + f.name; row.append(s); }
+    }
+    d.append(row);
+  }
+  if (m.usage && m.usage.in + m.usage.out > 0) {
+    const u = document.createElement('div'); u.className = 'usage';
+    u.textContent = m.usage.in.toLocaleString() + ' tokens in (' + m.usage.cached.toLocaleString() + ' cached) · ' + m.usage.out.toLocaleString() + ' out';
+    d.append(u);
+  }
+  return d;
+}
+function renderThread() {
+  const el = $('thread'); el.textContent = '';
+  const c = current();
+  if (!c || !c.messages.length) {
+    const p = projectFor(null);
+    el.innerHTML = '<div class="empty"><h1>' + (p ? esc(p.name) : 'What\'s on your mind?') + '</h1><div>' +
+      (!settings.key ? 'Open Settings and add your API key to start.'
+        : p ? p.files.length + ' knowledge file' + (p.files.length === 1 ? '' : 's') + ' · new chats here use this project'
+        : 'Your chats stay in this browser.') + '</div></div>';
+    return;
+  }
+  for (const m of c.messages) el.append(bubble(m));
+  $('msgs').scrollTop = $('msgs').scrollHeight;
+}
+function renderModels() {
+  const sel = $('model'); sel.textContent = '';
+  if (!models.some(m => m.id === settings.model)) models.unshift({ id: settings.model, name: settings.model });
+  for (const m of models) { const o = document.createElement('option'); o.value = m.id; o.textContent = m.name; sel.append(o); }
+  sel.value = settings.model;
+}
+function renderProjects() {
+  const sel = $('projSel'); sel.textContent = '';
+  const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); };
+  add('', 'All chats');
+  for (const p of projects) add(p.id, p.name);
+  add('__new', '+ New project…');
+  sel.value = activeProject;
+  $('projEdit').style.visibility = activeProject ? 'visible' : 'hidden';
+  const p = projectFor(current() || null);
+  $('crumb').textContent = p ? p.name : '';
+}
+function renderFiles() {
+  const el = $('pFiles'); el.textContent = '';
+  draft.files.forEach((f, i) => {
+    const row = document.createElement('div'); row.className = 'file';
+    const n = document.createElement('span'); n.textContent = f.name;
+    const s = document.createElement('small'); s.textContent = '~' + Math.round(f.text.length / 4).toLocaleString() + ' tokens';
+    const x = document.createElement('button'); x.textContent = '×'; x.title = 'Remove';
+    x.onclick = () => { draft.files.splice(i, 1); renderFiles(); };
+    row.append(n, s, x); el.append(row);
+  });
+  draft.instructions = $('pInst').value;
+  $('pSize').textContent = '~' + tokens(draft).toLocaleString() + ' tokens are sent with every message in this project.';
+}
+function openProject(p) {
+  draft = p ? JSON.parse(JSON.stringify(p)) : { id: '', name: '', instructions: '', files: [] };
+  $('pTitle').textContent = p ? 'Edit project' : 'New project';
+  $('pName').value = draft.name; $('pInst').value = draft.instructions;
+  $('pDelete').style.display = p ? '' : 'none';
+  renderFiles(); document.body.classList.remove('open'); $('project').showModal();
+}
+function renderAll() { renderDoc(); renderProjects(); renderList(); renderThread(); }
+
+/* ---------- API ---------- */
+async function loadModels() {
+  if (!settings.key) return;
+  try {
+    const r = await fetch(base() + '/v1/models?limit=100', { headers: headers() });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j.data && j.data.length) {
+      models = j.data.map(m => ({ id: m.id, name: m.display_name || m.id }));
+      store.set('pc.models', models); renderModels();
+    }
+  } catch {}
+}
+
+/* ---------- files ---------- */
+const CODE_TOOL = { type: 'code_execution_20250825', name: 'code_execution' };
+const SKILLS = ['docx', 'pptx', 'xlsx', 'pdf'].map(skill_id => ({ type: 'anthropic', skill_id, version: 'latest' }));
+const bareHeaders = () => { const h = headers(); delete h['content-type']; return h; };
+const kindOf = name => {
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  return ext === 'pdf' ? 'document' : ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext) ? 'image' : 'container';
+};
+const fileBlock = f => f.kind === 'document' ? { type: 'document', source: { type: 'file', file_id: f.id } }
+  : f.kind === 'image' ? { type: 'image', source: { type: 'file', file_id: f.id } }
+  : { type: 'container_upload', file_id: f.id };
+function apiMessages(c) {
+  let list = c.messages;
+  const keep = Number(settings.keep) || 0;
+  if (keep && list.length > keep) {
+    // Drop old messages in jumps, not one per turn, so the cached prefix stays valid between jumps.
+    const step = Math.max(2, Math.floor(keep / 2));
+    let start = Math.ceil((list.length - keep) / step) * step;
+    while (start < list.length - 1 && list[start].role !== 'user') start++;
+    list = list.slice(start);
+  }
+  const out = list.map(m =>
+    m.role === 'assistant' ? { role: 'assistant', content: m.content || '(Files created.)' }
+    : { role: 'user', content: [...(m.files || []).map(fileBlock), { type: 'text', text: m.content }] });
+  // Cache everything up to the newest message: the next turn re-reads it at the cached rate.
+  const last = out[out.length - 1];
+  if (Array.isArray(last.content)) last.content[last.content.length - 1].cache_control = { type: 'ephemeral' };
+  return out;
+}
+
+async function apiError(r) {
+  let detail = '';
+  try { const j = await r.json(); detail = (j.error && j.error.message) || ''; } catch {}
+  return detail;
+}
+async function uploadFile(f) {
+  const fd = new FormData(); fd.append('file', f, f.name);
+  const r = await fetch(base() + '/v1/files', { method: 'POST', headers: bareHeaders(), body: fd });
+  if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + await apiError(r));
+  return (await r.json()).id;
+}
+async function download(f, btn) {
+  const label = btn.textContent; btn.textContent = 'Downloading…';
+  try {
+    const r = await fetch(base() + '/v1/files/' + f.id + '/content', { headers: bareHeaders() });
+    if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + await apiError(r));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await r.blob()); a.download = f.name || 'file';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  } catch (e) { alert('Download failed: ' + e.message); }
+  btn.textContent = label;
+}
+function renderPending() {
+  const el = $('chips'); el.textContent = '';
+  pending.forEach((f, i) => {
+    const chip = document.createElement('span'); chip.className = 'chip';
+    chip.textContent = '📎 ' + f.name + (f.id ? '' : ' · uploading…');
+    const x = document.createElement('button'); x.textContent = '×'; x.title = 'Remove';
+    x.onclick = () => { pending.splice(i, 1); renderPending(); };
+    chip.append(x); el.append(chip);
+  });
+}
+async function attach(files) {
+  if (!settings.key) { $('settings').showModal(); return; }
+  const problems = [];
+  await Promise.all([...files].map(async f => {
+    const entry = { name: f.name, kind: kindOf(f.name), id: null };
+    if (entry.kind === 'container') { docMode = true; renderDoc(); }
+    pending.push(entry); renderPending();
+    try { entry.id = await uploadFile(f); }
+    catch (e) { pending = pending.filter(x => x !== entry); problems.push(f.name + ': ' + (e.message === 'Failed to fetch' ? 'could not reach the API' : e.message)); }
+    renderPending();
+  }));
+  if (problems.length) alert('Not attached:\n' + problems.join('\n'));
+}
+
+async function send() {
+  if (controller) { controller.abort(); return; }
+  if (pending.some(f => !f.id)) return;
+  let text = $('input').value.trim();
+  if (!text && !pending.length) return;
+  if (!settings.key) { $('settings').showModal(); return; }
+  if (!text) text = 'Please look at the attached file' + (pending.length > 1 ? 's.' : '.');
+
+  let c = current();
+  if (!c) { c = { id: Date.now().toString(36), title: '', messages: [], updated: 0, projectId: activeProject || undefined }; convs.push(c); currentId = c.id; }
+  if (!c.title) c.title = text.slice(0, 60);
+  const userMsg = { role: 'user', content: text };
+  if (pending.length) userMsg.files = pending.map(({ id, name, kind }) => ({ id, name, kind }));
+  c.messages.push(userMsg);
+  pending = []; renderPending();
+  c.updated = Date.now(); save();
+  $('input').value = ''; autosize(); renderAll();
+
+  const reply = { role: 'assistant', content: '', files: [], usage: { in: 0, cached: 0, out: 0 } };
+  let node = bubble(reply); $('thread').append(node);
+  const scroller = $('msgs');
+  let status = '';
+  const paint = () => {
+    const stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+    node.innerHTML = md(reply.content) + (status ? '<p class="status">' + esc(status) + '</p>' : '');
+    if (stick) scroller.scrollTop = scroller.scrollHeight;
+  };
+  controller = new AbortController(); $('send').textContent = 'Stop';
+  let failed = null;
+  c.docs = docMode;
+  const useTools = docMode || c.messages.some(m => (m.files || []).some(f => f.kind === 'container'));
+  const messages = apiMessages(c);
+
+  try {
+    let retried = false;
+    for (let round = 0; round < 8; round++) {
+      const body = { model: settings.model, max_tokens: Number(settings.maxTokens) || 8192, stream: true, messages };
+      const sys = systemBlocks(c, useTools);
+      if (sys) body.system = sys;
+      if (useTools) {
+        body.tools = [CODE_TOOL];
+        body.container = { skills: SKILLS };
+        if (c.container) body.container.id = c.container;
+      }
+      const r = await fetch(base() + '/v1/messages', { method: 'POST', headers: headers(), body: JSON.stringify(body), signal: controller.signal });
+      if (!r.ok) {
+        const detail = await apiError(r);
+        // A stored sandbox can expire; start a fresh one once.
+        if (c.container && !retried && /container/i.test(detail)) { delete c.container; retried = true; round--; continue; }
+        throw new Error('HTTP ' + r.status + (detail ? ': ' + detail : ''));
+      }
+      const blocks = []; let stop = null, roundOut = 0;
+      const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n'); buf = lines.pop();
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue;
+          let ev; try { ev = JSON.parse(line.slice(5)); } catch { continue; }
+          const b = blocks[ev.index];
+          if (ev.type === 'message_start') {
+            if (ev.message && ev.message.container && ev.message.container.id) c.container = ev.message.container.id;
+            const u = ev.message && ev.message.usage;
+            if (u) { reply.usage.cached += u.cache_read_input_tokens || 0;
+              reply.usage.in += (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0); }
+          } else if (ev.type === 'content_block_start') {
+            const nb = blocks[ev.index] = ev.content_block;
+            if (nb.type === 'text' && reply.content && !reply.content.endsWith('\n')) reply.content += '\n\n';
+            if (nb.type === 'server_tool_use') { nb._json = ''; status = 'Working on files…'; paint(); }
+            if (nb.type === 'bash_code_execution_tool_result' && nb.content && Array.isArray(nb.content.content))
+              for (const o of nb.content.content) if (o.file_id && !reply.files.some(f => f.id === o.file_id)) reply.files.push({ id: o.file_id, name: '' });
+          } else if (ev.type === 'content_block_delta' && b && ev.delta) {
+            if (ev.delta.type === 'text_delta') { b.text = (b.text || '') + ev.delta.text; reply.content += ev.delta.text; status = ''; paint(); }
+            else if (ev.delta.type === 'input_json_delta' && b._json !== undefined) b._json += ev.delta.partial_json;
+          } else if (ev.type === 'content_block_stop' && b && b._json !== undefined) {
+            try { b.input = JSON.parse(b._json || '{}'); } catch { b.input = {}; }
+            delete b._json;
+          } else if (ev.type === 'message_delta') {
+            if (ev.delta && ev.delta.stop_reason) stop = ev.delta.stop_reason;
+            if (ev.usage && ev.usage.output_tokens != null) roundOut = ev.usage.output_tokens;
+            if (ev.delta && ev.delta.container && ev.delta.container.id) c.container = ev.delta.container.id;
+          } else if (ev.type === 'error') {
+            throw new Error((ev.error && ev.error.message) || 'Stream error');
+          }
+        }
+      }
+      reply.usage.out += roundOut;
+      if (stop !== 'pause_turn') break;
+      messages.push({ role: 'assistant', content: blocks.filter(Boolean) });   // long job: hand it back so it continues
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') failed = e.message === 'Failed to fetch'
+      ? 'Could not reach ' + base() + '. The network may be blocking it, or the base URL is wrong.' : e.message;
+  }
+
+  status = '';
+  await Promise.all(reply.files.map(async f => {
+    try { const r = await fetch(base() + '/v1/files/' + f.id, { headers: bareHeaders() }); if (r.ok) f.name = (await r.json()).filename || ''; } catch {}
+    if (!f.name) f.name = 'file-' + f.id.slice(-6);
+  }));
+  controller = null; $('send').textContent = 'Send';
+  const got = reply.content || reply.files.length;
+  if (!reply.files.length) delete reply.files;
+  if (got) { c.messages.push(reply); c.updated = Date.now(); const done = bubble(reply); node.replaceWith(done); node = done; }
+  else node.remove();
+  save();
+  if (failed) {
+    const err = document.createElement('div'); err.className = 'msg error'; err.textContent = failed;
+    $('thread').append(err); scroller.scrollTop = scroller.scrollHeight;
+    if (!got) {
+      c.messages.pop(); $('input').value = userMsg.content; autosize(); save();
+      pending = userMsg.files ? userMsg.files.slice() : []; renderPending();
+      const users = $('thread').querySelectorAll('.msg.user'); if (users.length) users[users.length - 1].remove();
+    }
+  }
+  renderList();
+}
+
+/* ---------- wiring ---------- */
+function autosize() { const t = $('input'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
+$('input').addEventListener('input', autosize);
+$('input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); send(); }
+});
+$('send').onclick = send;
+$('clip').onclick = () => $('attach').click();
+$('docBtn').onclick = () => { docMode = !docMode; renderDoc(); };
+$('attach').onchange = e => { const files = [...e.target.files]; e.target.value = ''; attach(files); };
+$('new').onclick = () => { currentId = null; docMode = false; pending = []; renderPending(); document.body.classList.remove('open'); renderAll(); $('input').focus(); };
+$('menu').onclick = () => document.body.classList.toggle('open');
+$('main').addEventListener('click', e => { if (e.target.id !== 'menu') document.body.classList.remove('open'); });
+$('model').onchange = e => { settings.model = e.target.value; store.set('pc.settings', settings); };
+$('thread').addEventListener('click', e => {
+  if (!e.target.classList.contains('copy')) return;
+  navigator.clipboard.writeText(e.target.nextElementSibling.textContent).then(() => {
+    e.target.textContent = 'Copied'; setTimeout(() => e.target.textContent = 'Copy', 1200);
+  }).catch(() => {});
+});
+
+$('projSel').onchange = e => {
+  if (e.target.value === '__new') { e.target.value = activeProject; openProject(null); return; }
+  activeProject = e.target.value; store.set('pc.active', activeProject); currentId = null; docMode = false; renderAll();
+};
+$('projEdit').onclick = () => { const p = projects.find(x => x.id === activeProject); if (p) openProject(p); };
+$('pInst').addEventListener('input', renderFiles);
+$('pAdd').onclick = () => $('pUpload').click();
+$('pUpload').onchange = async e => {
+  const skipped = [];
+  for (const f of e.target.files) {
+    if (f.size > 1024 * 1024) { skipped.push(f.name + ' (over 1 MB)'); continue; }
+    const text = await f.text();
+    if (text.includes('\u0000') || text.includes('�')) { skipped.push(f.name + ' (not a text file)'); continue; }
+    draft.files = draft.files.filter(x => x.name !== f.name);
+    draft.files.push({ name: f.name, text });
+  }
+  e.target.value = ''; renderFiles();
+  if (skipped.length) alert('Skipped:\n' + skipped.join('\n') + '\n\nOnly plain-text files work (txt, md, csv, json, code). Paste PDF or Word content as text.');
+};
+$('pCancel').onclick = () => $('project').close();
+$('pSave').onclick = () => {
+  draft.name = $('pName').value.trim(); draft.instructions = $('pInst').value;
+  if (!draft.name) { $('pName').focus(); return; }
+  const before = JSON.stringify(projects);
+  if (draft.id) projects = projects.map(p => p.id === draft.id ? draft : p);
+  else { draft.id = 'p' + Date.now().toString(36); projects.push(draft); }
+  if (!store.set('pc.projects', projects)) {
+    projects = JSON.parse(before);
+    alert('Browser storage is full (about 5 MB in total). Remove some knowledge files and try again.'); return;
+  }
+  activeProject = draft.id; store.set('pc.active', activeProject);
+  if (current() && current().projectId !== activeProject) currentId = null;
+  $('project').close(); renderAll();
+};
+$('pDelete').onclick = () => {
+  if (!confirm('Delete this project? Its chats are kept under All chats.')) return;
+  projects = projects.filter(p => p.id !== draft.id);
+  for (const c of convs) if (c.projectId === draft.id) delete c.projectId;
+  activeProject = ''; store.set('pc.projects', projects); store.set('pc.active', ''); save();
+  $('project').close(); renderAll();
+};
+
+$('openSettings').onclick = () => {
+  $('sKey').value = settings.key; $('sBase').value = settings.base;
+  $('sMax').value = settings.maxTokens; $('sSys').value = settings.system; $('sConcise').checked = settings.concise; $('sKeep').value = String(settings.keep || 0);
+  document.body.classList.remove('open'); $('settings').showModal();
+};
+$('saveBtn').onclick = () => {
+  settings.key = $('sKey').value.trim(); settings.base = $('sBase').value.trim();
+  settings.maxTokens = Number($('sMax').value) || 8192; settings.system = $('sSys').value; settings.concise = $('sConcise').checked; settings.keep = Number($('sKeep').value) || 0;
+  store.set('pc.settings', settings); $('settings').close(); renderThread(); loadModels();
+};
+$('wipeBtn').onclick = () => { if (confirm('Delete all chats in this browser?')) { convs = []; currentId = null; save(); $('settings').close(); renderAll(); } };
+$('exportBtn').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ projects, chats: convs }, null, 2)], { type: 'application/json' }));
+  a.download = 'chats-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+renderModels(); renderAll(); loadModels();
+</script>
+</body>
+</html>
